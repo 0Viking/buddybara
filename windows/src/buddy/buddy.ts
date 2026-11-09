@@ -2498,8 +2498,16 @@ export class Buddy {
     if (!view || view.tooLarge) detail.append(h("div", { class: "b-stepcard-note", text: t("Too large to preview") }));
     else detail.append(rowsView(view.rows));
     box.append(list, detail);
-    // The one picked in sight in the list.
-    requestAnimationFrame(() => list.querySelector(".on")?.scrollIntoView({ block: "nearest" }));
+    // The one picked in sight in the list. Only the list scrolls: scrollIntoView
+    // would scroll the panel too (its overflow is hidden, not unscrollable), and
+    // with the drawer down, out of sight below, the whole panel moved up.
+    requestAnimationFrame(() => {
+      const on = list.querySelector<HTMLElement>(".on");
+      if (!on) return;
+      const top = on.offsetTop - list.offsetTop;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + on.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + on.offsetHeight - list.clientHeight;
+    });
     return box;
   }
 
