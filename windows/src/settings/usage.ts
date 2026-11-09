@@ -29,6 +29,11 @@ async function planUsage(): Promise<PlanUsage | null> {
   return usage;
 }
 
+/** Whether Claude Code reports a plan's limits: without them (an API key, a gateway) the mikan has nothing to show. */
+export function hasPlanLimits(): Promise<boolean> {
+  return planUsage().then((u) => u != null, () => false);
+}
+
 const errorText = (err: unknown) => String(err).replace(/^Error:\s*/, "");
 
 /** The last folder of a path: the project's name. */

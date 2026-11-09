@@ -15,7 +15,7 @@ import { MODEL_KEYS, modelsPage } from "./models";
 import { directoryPage } from "./directory";
 import { addonsDragging, addonsDropped } from "./addons";
 import { customizePage } from "./customize";
-import { usageCard, type UsageTarget } from "./usage";
+import { hasPlanLimits, usageCard, type UsageTarget } from "./usage";
 import { applyTextSize, applyTheme } from "../core/theme";
 import { loadSkin } from "../buddybara/skin";
 import {
@@ -323,7 +323,15 @@ function planCard(status: HookStatus, changed: () => void): HTMLElement {
   }
 
   draw();
-  return cardOf(h("h2", {}, h("span", { text: t("Plan usage") })), body);
+  const card = cardOf(h("h2", {}, h("span", { text: t("Plan usage") })), body);
+  // Without a plan's limits (an API key, a gateway: Usage shows dollars) the
+  // mikan has nothing to show, so its switch goes, unless the old relay is
+  // still there to remove.
+  card.style.display = "none";
+  void hasPlanLimits().then((plan) => {
+    if (plan || status.planRelayInstalled) card.style.display = "";
+  });
+  return card;
 }
 
 /** Whose totals Usage shows: the conversation the panel's /usage was typed in, else the newest. */
