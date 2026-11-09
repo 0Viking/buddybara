@@ -628,21 +628,94 @@ pub struct Message {
     /// How big the conversation was when it was compacted, in tokens.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tokens: Option<u64>,
+    /// A step's tool call id, which its result answers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What the panel previews of a step (`detail`), and what it printed (a command's output).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<Value>,
 }
 
 impl Message {
     fn said(role: &'static str, text: String) -> Self {
-        Self { role, text, tool: None, input: None, tokens: None }
+        Self { role, text, tool: None, input: None, tokens: None, id: None, detail: None, output: None }
     }
 
     fn step(block: &Value) -> Self {
         let tool = block.get("name").and_then(Value::as_str).unwrap_or("Tool").to_string();
-        Self { role: "step", text: String::new(), tool: Some(tool), input: Some(brief(block.get("input"))), tokens: None }
+        Self {
+            role: "step",
+            text: String::new(),
+            detail: detail(&tool, block.get("input")),
+            id: block.get("id").and_then(Value::as_str).map(str::to_string),
+            tool: Some(tool),
+            input: Some(brief(block.get("input"))),
+            tokens: None,
+            output: None,
+        }
     }
 
     fn compacted(tokens: Option<u64>) -> Self {
-        Self { role: "compacted", text: String::new(), tool: None, input: None, tokens }
+        Self { role: "compacted", text: String::new(), tool: None, input: None, tokens, id: None, detail: None, output: None }
     }
+}
+
+// ── What a step shows (buddy.ts stepCard) ─────────────────────────────────────
+
+/// An edit's old and new text, a written file, a command: at most this much,
+/// else only that it was too large (the panel says so; never a whole big file).
+const DETAIL_BYTES: usize = 64 * 1024;
+/// What a command printed: its end, at most this much.
+const OUTPUT_BYTES: usize = 16 * 1024;
+/// A reopened conversation keeps the previews of only its newest steps.
+const DETAILED_STEPS: usize = 60;
+
+/// The text the panel previews a step by: Edit's and MultiEdit's old and new
+/// strings, Write's content, Bash's whole command. Other tools have none.
+fn detail(tool: &str, input: Option<&Value>) -> Option<Value> {
+    let input = input?.as_object()?;
+    let text = |k: &str| input.get(k).and_then(Value::as_str);
+    let pair = |e: &Value| Some(json!({ "old": e.get("old_string")?.as_str()?, "new": e.get("new_string")?.as_str()? }));
+    let shown = match tool {
+        "Edit" => json!({ "edits": [{ "old": text("old_string")?, "new": text("new_string")? }] }),
+        "MultiEdit" => json!({ "edits": input.get("edits")?.as_array()?.iter().filter_map(pair).collect::<Vec<_>>() }),
+        "Write" => json!({ "content": text("content")? }),
+        "Bash" => json!({ "command": text("command")? }),
+        _ => return None,
+    };
+    Some(if shown.to_string().len() > DETAIL_BYTES { json!({ "tooLarge": true }) } else { shown })
+}
+
+/// A tool result as the step it answers shows it: its text (the end of it), and whether it failed.
+fn output_of(block: &Value) -> Value {
+    let text = match block.get("content") {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(parts)) => parts.iter().filter_map(|p| p.get("text").and_then(Value::as_str)).collect::<Vec<_>>().join("\n"),
+        _ => String::new(),
+    };
+    let text = if text.len() <= OUTPUT_BYTES {
+        text
+    } else {
+        let mut start = text.len() - OUTPUT_BYTES;
+        while !text.is_char_boundary(start) {
+            start += 1;
+        }
+        format!("…\n{}", &text[start..])
+    };
+    json!({ "text": text, "error": flag(block, "is_error") })
+}
+
+/// The tool results in a `user` line of the main conversation.
+fn tool_results(v: &Value) -> impl Iterator<Item = &Value> {
+    let ours = v.get("type").and_then(Value::as_str) == Some("user") && !flag(v, "isSidechain") && v.get("parent_tool_use_id").is_none_or(Value::is_null);
+    v.pointer("/message/content")
+        .and_then(Value::as_array)
+        .filter(|_| ours)
+        .into_iter()
+        .flatten()
+        .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
 }
 
 pub fn messages(project: &str, session: &str) -> Result<Vec<Message>, String> {
@@ -683,6 +756,15 @@ pub fn conversation(text: &str, max: usize) -> Vec<Message> {
                 out.push(Message::compacted(v.pointer("/compactMetadata/preTokens").and_then(Value::as_u64)));
             }
             continue;
+        }
+        // A command's result goes on the step that ran it (only steps previewed with an output).
+        for result in tool_results(&v) {
+            let Some(id) = result.get("tool_use_id").and_then(Value::as_str) else { continue };
+            if let Some(step) = out.iter_mut().rev().find(|m| m.id.as_deref() == Some(id)) {
+                if step.tool.as_deref() == Some("Bash") && step.detail.is_some() {
+                    step.output = Some(output_of(result));
+                }
+            }
         }
         if let Some(text) = user_text(&v).or_else(|| typed_command(&v)).or_else(|| sent_meanwhile(&v)) {
             out.push(Message::said("user", text));
@@ -725,6 +807,17 @@ pub fn conversation(text: &str, max: usize) -> Vec<Message> {
         }
         !old_step
     });
+    // Only the newest steps keep their previews: a long conversation stays light.
+    let mut detailed = 0;
+    for m in out.iter_mut().rev().filter(|m| m.role == "step") {
+        if m.detail.is_some() {
+            detailed += 1;
+            if detailed > DETAILED_STEPS {
+                m.detail = None;
+                m.output = None;
+            }
+        }
+    }
     out
 }
 
@@ -1274,15 +1367,34 @@ pub fn events(v: &Value) -> Vec<Value> {
                         .and_then(Value::as_str)
                         .filter(|t| !t.trim().is_empty())
                         .map(|t| json!({ "kind": "text", "text": t })),
-                    Some("tool_use") => Some(json!({
-                        "kind": "tool",
-                        "tool": b.get("name").cloned().unwrap_or(Value::Null),
-                        "input": brief(b.get("input")),
-                    })),
+                    Some("tool_use") => {
+                        let mut e = json!({
+                            "kind": "tool",
+                            "tool": b.get("name").cloned().unwrap_or(Value::Null),
+                            "input": brief(b.get("input")),
+                        });
+                        let name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                        if let Some(id) = b.get("id").and_then(Value::as_str) {
+                            e["id"] = json!(id);
+                        }
+                        if let Some(d) = detail(name, b.get("input")) {
+                            e["detail"] = d;
+                        }
+                        Some(e)
+                    }
                     _ => None,
                 })
                 .collect()
         }
+        // A tool's result: the step it answers shows it (a command's output).
+        Some("user") => tool_results(v)
+            .filter_map(|b| {
+                let id = b.get("tool_use_id").and_then(Value::as_str)?;
+                let mut e = json!({ "kind": "output", "id": id });
+                e["output"] = output_of(b);
+                Some(e)
+            })
+            .collect(),
         Some("result") => vec![json!({
             "kind": "result",
             "text": v.get("result").and_then(Value::as_str).unwrap_or_default(),
@@ -1882,6 +1994,9 @@ mod tests {
             tool: Some("Read".into()),
             input: Some(json!({ "file_path": "C:\\p\\auth.ts" })),
             tokens: None,
+            id: None,
+            detail: None,
+            output: None,
         };
         let all = conversation(&lines, 10);
         assert_eq!(
@@ -1991,6 +2106,21 @@ mod tests {
         let done = json!({ "type": "result", "result": "Done.", "is_error": false, "session_id": "s1" });
         assert_eq!(events(&done), vec![json!({ "kind": "result", "text": "Done.", "error": false, "session": "s1" })]);
         assert!(events(&json!({ "type": "user" })).is_empty());
+        // An edit's text and a command go with their step; a command's result answers it.
+        let edit = json!({ "type": "assistant", "message": { "content": [
+            { "type": "tool_use", "id": "t1", "name": "Edit", "input": { "file_path": "a.ts", "old_string": "a", "new_string": "b" } },
+            { "type": "tool_use", "id": "t2", "name": "Bash", "input": { "command": "npm test" } },
+        ] } });
+        let steps = events(&edit);
+        assert_eq!(steps[0]["detail"], json!({ "edits": [{ "old": "a", "new": "b" }] }));
+        assert_eq!((steps[1]["id"].as_str(), steps[1]["detail"]["command"].as_str()), (Some("t2"), Some("npm test")));
+        let result = json!({ "type": "user", "message": { "content": [{ "type": "tool_result", "tool_use_id": "t2", "content": "ok", "is_error": false }] } });
+        assert_eq!(events(&result), vec![json!({ "kind": "output", "id": "t2", "output": { "text": "ok", "error": false } })]);
+        let huge = "x".repeat(DETAIL_BYTES + 1);
+        assert_eq!(detail("Write", Some(&json!({ "content": huge }))), Some(json!({ "tooLarge": true })));
+        assert_eq!(detail("Read", Some(&json!({ "file_path": "a.ts" }))), None);
+        let long = "y".repeat(OUTPUT_BYTES + 10);
+        assert!(output_of(&json!({ "content": long }))["text"].as_str().unwrap().len() <= OUTPUT_BYTES + 4);
     }
 
     #[test]

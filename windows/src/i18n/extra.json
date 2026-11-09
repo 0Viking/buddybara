@@ -5782,6 +5782,50 @@
    "pt-BR": "Este plugin vem da sua conta do claude.ai: atualize ou remova por lá.",
    "ru": "Этот плагин из вашего аккаунта claude.ai: обновите или удалите его там.",
    "id": "Plugin ini berasal dari akun claude.ai Anda: perbarui atau hapus di sana."
+  },
+  "Changes": {
+   "zh-Hans": "更改",
+   "hi": "बदलाव",
+   "es": "Cambios",
+   "ar": "التغييرات",
+   "fr": "Modifications",
+   "bn": "পরিবর্তন",
+   "pt-BR": "Alterações",
+   "ru": "Изменения",
+   "id": "Perubahan"
+  },
+  "Show all in the drawer": {
+   "zh-Hans": "在抽屉中显示全部",
+   "hi": "ड्रॉअर में सब दिखाएँ",
+   "es": "Ver todo en el cajón",
+   "ar": "اعرض الكل في الدرج",
+   "fr": "Tout afficher dans le tiroir",
+   "bn": "ড্রয়ারে সব দেখান",
+   "pt-BR": "Ver tudo na gaveta",
+   "ru": "Показать всё в панели снизу",
+   "id": "Tampilkan semua di laci"
+  },
+  "Too large to preview": {
+   "zh-Hans": "内容太大，无法预览",
+   "hi": "पूर्वावलोकन के लिए बहुत बड़ा",
+   "es": "Demasiado grande para la vista previa",
+   "ar": "أكبر من أن تُعرض معاينته",
+   "fr": "Trop volumineux pour l’aperçu",
+   "bn": "প্রিভিউয়ের জন্য খুব বড়",
+   "pt-BR": "Grande demais para a prévia",
+   "ru": "Слишком большой для предпросмотра",
+   "id": "Terlalu besar untuk pratinjau"
+  },
+  "Edits and commands Claude makes in this conversation show here.": {
+   "zh-Hans": "Claude 在此对话中做的编辑和运行的命令会显示在这里。",
+   "hi": "इस बातचीत में Claude जो बदलाव करता है और जो कमांड चलाता है, वे यहाँ दिखते हैं।",
+   "es": "Aquí aparecen las ediciones y los comandos que Claude hace en esta conversación.",
+   "ar": "تظهر هنا التعديلات والأوامر التي يجريها Claude في هذه المحادثة.",
+   "fr": "Les modifications et les commandes de Claude dans cette conversation s’affichent ici.",
+   "bn": "এই কথোপকথনে Claude যে সম্পাদনা ও কমান্ড করে, সেগুলো এখানে দেখা যায়।",
+   "pt-BR": "As edições e os comandos que o Claude faz nesta conversa aparecem aqui.",
+   "ru": "Здесь показаны правки и команды, которые Claude выполняет в этом разговоре.",
+   "id": "Suntingan dan perintah yang dibuat Claude dalam percakapan ini tampil di sini."
   }
  }
 }

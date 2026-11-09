@@ -40,6 +40,7 @@ import { BuddyTerminal, type TermTarget } from "./terminal";
 import { Setup } from "./setup";
 import { renderUsage } from "./usage";
 import { Drawer, aiProvider, paneId } from "./drawer";
+import { previewRows, stepView, type Row } from "./steps";
 import { drawPane, type PaneActions, type PaneChild, type PaneNode } from "./pane";
 import { refreshClaudePlan } from "../island/hooks";
 import { PROVIDERS, providerDef, readyProviders } from "../core/providers";
@@ -217,8 +218,49 @@ function sentView(text: string, files: string[] | undefined, queued = false): HT
   );
 }
 
-/** `base`: the conversation's project, where the relative paths its answers link start. */
-function lineView(line: Line, base: string): HTMLElement {
+/** "+3 −1": an edit's lines added and removed. */
+function countsView(c: { added: number; removed: number }): HTMLElement {
+  return h("span", { class: "b-counts" }, h("span", { class: "add", text: `+${c.added}` }), h("span", { class: "del", text: `−${c.removed}` }));
+}
+
+/** A step's rows (steps.ts): a diff stacked, or a command (`$`) and what it printed. */
+function rowsView(rows: Row[]): HTMLElement {
+  const box = h("div", { class: "b-rows" });
+  for (const r of rows) {
+    if (r.kind === "gap") {
+      box.append(h("div", { class: "b-row gap", text: "⋯" }));
+      continue;
+    }
+    const tag = r.kind === "added" ? "+" : r.kind === "removed" ? "−" : r.kind === "in" ? "$" : "";
+    box.append(h("div", { class: `b-row ${r.kind}` }, h("span", { class: "b-row-tag", text: tag }), h("span", { class: "b-row-text", text: r.text || " " })));
+  }
+  return box;
+}
+
+/**
+ * A step with a preview: its label, then up to PREVIEW_ROWS of it, as few as
+ * there are; ⤢ shows all of it in the drawer's Changes tab when there is more.
+ */
+function stepCard(line: Line, expand?: (line: Line) => void): HTMLElement {
+  const view = line.detail ? stepView(line.path ?? "", line.detail, line.output) : null;
+  if (!view) return h("div", { class: "b-step", text: line.text });
+  const { rows, more } = previewRows(view);
+  const head = h("div", { class: "b-stepcard-head" }, h("span", { class: "b-stepcard-label", text: line.text, title: line.path ?? line.text }));
+  if (view.counts) head.append(countsView(view.counts));
+  if (expand && more) {
+    const open = h("button", { class: "b-stepcard-open", text: "⤢", title: t("Show all in the drawer") });
+    open.addEventListener("click", () => expand(line));
+    head.append(open);
+  }
+  const card = h("div", { class: view.failed ? "b-stepcard failed" : "b-stepcard" }, head);
+  if (view.tooLarge) card.append(h("div", { class: "b-stepcard-note", text: t("Too large to preview") }));
+  else if (rows.length) card.append(rowsView(rows));
+  return card;
+}
+
+/** `base`: the conversation's project, where the relative paths its answers link start. `expand`: a step's ⤢. */
+function lineView(line: Line, base: string, expand?: (line: Line) => void): HTMLElement {
+  if (line.role === "step" && line.detail) return stepCard(line, expand);
   if (line.role === "user") return sentView(line.text, line.files);
   // Claude Code summarizing the conversation: a line across, what it did on it.
   if (line.role === "compacting" || line.role === "compacted") {
@@ -242,6 +284,10 @@ export class Buddy {
   private project: CodeProject | null = null;
   private sessions: CodeSession[] | null = null;
   private chat: Chat | null = null;
+  /** The step the drawer's Changes tab shows (its ⤢), and what that tab drew last (changesView). */
+  private expanded: Line | null = null;
+  private changesBox = h("div", { class: "b-changes" });
+  private changesKey = "";
   /** Runs in flight, by code.rs run id, each for its own conversation. */
   private runs = new Map<number, Chat>();
   /** Conversations with a run or a queue, by session id: opened again, the same one shows, live. */
@@ -407,6 +453,7 @@ export class Buddy {
         const pane = paneId(tab);
         if (tab === "terminal") void this.showTerminal();
         else if (pane != null) this.panePicked(pane);
+        else if (tab === "changes") this.render();
         else {
           this.refreshFromTerminal();
           this.render();
@@ -426,6 +473,7 @@ export class Buddy {
       panes: () => (this.chat?.paneRun != null ? this.chat.panes ?? [] : []),
       paneView: (id) => this.paneView(id),
       closePane: (id) => this.closePane(id),
+      changesView: () => this.changesView(),
     });
     this.composer.after(this.drawer.bar, this.drawer.space);
     main.append(this.drawer.el);
@@ -2402,10 +2450,57 @@ export class Buddy {
     this.render();
   }
 
+  /** A step's ⤢: all of it in the drawer's Changes tab. */
+  private expandStep(line: Line) {
+    this.expanded = line;
+    this.changesKey = "";
+    this.drawer.show("changes");
+  }
+
+  /**
+   * The drawer's Changes tab: the conversation's edits and commands, the one
+   * picked (the last ⤢, else the newest) shown whole. Built again only when
+   * what it shows changed, so its scroll stays put while a run goes on.
+   */
+  private changesView(): HTMLElement {
+    const box = this.changesBox;
+    const steps = (this.chat?.lines ?? []).filter((l) => l.role === "step" && l.detail);
+    const pick = this.expanded && steps.includes(this.expanded) ? this.expanded : steps[steps.length - 1];
+    const key = `${this.chat?.id}|${steps.length}|${pick ? steps.indexOf(pick) : -1}|${pick?.output?.text.length ?? -1}`;
+    if (key === this.changesKey) return box;
+    this.changesKey = key;
+    clear(box);
+    if (!pick?.detail) {
+      box.append(h("div", { class: "b-hint", text: t("Edits and commands Claude makes in this conversation show here.") }));
+      return box;
+    }
+    const list = h("div", { class: "b-changes-list" });
+    for (const s of steps) {
+      const counts = s.detail ? stepView(s.path ?? "", s.detail, s.output)?.counts : null;
+      const item = h("button", { class: s === pick ? "on" : "", title: s.path ?? s.text }, h("span", { class: "b-changes-name", text: s.text }), counts ? countsView(counts) : null);
+      item.addEventListener("click", () => {
+        this.expanded = s;
+        this.drawer.render();
+      });
+      list.append(item);
+    }
+    const view = stepView(pick.path ?? "", pick.detail, pick.output);
+    const detail = h("div", { class: view?.failed ? "b-changes-detail failed" : "b-changes-detail" },
+      h("div", { class: "b-stepcard-head" },
+        h("span", { class: "b-stepcard-label", text: pick.path ?? pick.text, title: pick.path ?? pick.text }),
+        view?.counts ? countsView(view.counts) : null));
+    if (!view || view.tooLarge) detail.append(h("div", { class: "b-stepcard-note", text: t("Too large to preview") }));
+    else detail.append(rowsView(view.rows));
+    box.append(list, detail);
+    // The one picked in sight in the list.
+    requestAnimationFrame(() => list.querySelector(".on")?.scrollIntoView({ block: "nearest" }));
+    return box;
+  }
+
   private renderChat(chat: Chat) {
     const log = h("div", { class: "b-log" });
     if (chat.loading) log.append(h("div", { class: "b-hint", text: t("Loading…") }));
-    for (const line of chat.lines) log.append(lineView(line, chat.project.path));
+    for (const line of chat.lines) log.append(lineView(line, chat.project.path, (l) => this.expandStep(l)));
     if (chat.run != null) {
       log.append(h("div", { class: "chat-row" }, h("div", { class: "typing" }, h("i"), h("i"), h("i"))));
     }

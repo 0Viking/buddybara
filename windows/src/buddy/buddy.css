@@ -773,6 +773,215 @@
   text-overflow: ellipsis;
 }
 
+/* A step with a preview (buddy.ts stepCard, steps.ts): an edit stacked (what
+   went above what came), or a command ($) and the end of what it printed; up
+   to five rows, the rest a ⤢ away in the drawer's Changes tab. */
+.b-stepcard {
+  align-self: stretch;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--tint) calc(12% * var(--lines)), transparent);
+  border-radius: calc(8px * var(--round));
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.b-stepcard.failed {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+.b-stepcard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 8px;
+  font: 400 calc(11px * var(--text, 1)) var(--mono);
+  color: var(--dim-2);
+}
+
+.b-stepcard-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.b-counts {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.b-counts .add {
+  color: var(--green);
+}
+
+.b-counts .del {
+  color: var(--red-text);
+}
+
+.b-stepcard-open {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--dim-2);
+  font-size: calc(12px * var(--text, 1));
+  cursor: pointer;
+}
+
+.b-stepcard-open:hover {
+  color: var(--ink);
+}
+
+.b-stepcard-note {
+  padding: 2px 8px 6px;
+  font: italic 400 calc(11px * var(--text, 1)) var(--font);
+  color: var(--dim-2);
+}
+
+.b-rows {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 2px;
+  font: 400 calc(11px * var(--text, 1)) / 1.45 var(--mono);
+  color: var(--code);
+}
+
+.b-row {
+  display: flex;
+  min-width: 0;
+}
+
+.b-row-tag {
+  flex: 0 0 18px;
+  text-align: center;
+  color: var(--dim-2);
+  user-select: none;
+}
+
+.b-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 8px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.b-row.added {
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+}
+
+.b-row.removed {
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+}
+
+.b-row.added .b-row-tag {
+  color: var(--green);
+}
+
+.b-row.removed .b-row-tag {
+  color: var(--red-text);
+}
+
+.b-row.in {
+  color: var(--ink);
+}
+
+.b-row.out + .b-row.in,
+.b-row.in + .b-row.out {
+  border-top: 1px solid color-mix(in srgb, var(--tint) calc(10% * var(--lines)), transparent);
+}
+
+.b-row.out {
+  color: var(--dim);
+}
+
+.b-row.gap {
+  justify-content: center;
+  color: var(--dim-3);
+}
+
+/* The drawer's Changes tab (buddy.ts changesView): the conversation's steps
+   to pick from, then the one picked, whole; long lines scroll sideways. */
+.b-changes {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+
+.b-changes-list {
+  flex: 0 0 auto;
+  max-height: 30%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.b-changes-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: calc(6px * var(--round));
+  background: none;
+  color: var(--dim);
+  font: 400 calc(11px * var(--text, 1)) var(--mono);
+  text-align: left;
+  cursor: pointer;
+}
+
+.b-changes-list button.on {
+  background: var(--selected);
+  color: var(--selected-ink);
+}
+
+.b-changes-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.b-changes-detail {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--tint) calc(12% * var(--lines)), transparent);
+  border-radius: calc(8px * var(--round));
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.b-changes-detail.failed {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+}
+
+.b-changes-detail .b-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.b-changes-detail .b-row-text {
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.b-changes-detail .b-row {
+  width: max-content;
+  min-width: 100%;
+}
+
 /* Claude Code summarized the conversation (/compact, or the context full): a line across, what it did on it. */
 .b-compact {
   display: flex;

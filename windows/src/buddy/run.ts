@@ -1,7 +1,7 @@
 // The buddy panel's conversations (buddy.ts), kept free of the DOM: what a run
 // says turns into lines, and times into "3 min ago". Tested on their own.
 
-import type { CodeMessage, CodeProject, CodeRunEvent, PaneInfo } from "../core/bridge";
+import type { CodeMessage, CodeProject, CodeRunEvent, PaneInfo, StepDetail, StepOutput } from "../core/bridge";
 import { stepLabel } from "../island/hooks";
 import { language, t } from "../i18n/i18n";
 
@@ -15,7 +15,37 @@ export type Line = {
   text: string;
   files?: string[];
   tokens?: number;
+  /** A step's tool, the file it works on, its call id, what it previews and what it printed (buddy/steps.ts). */
+  tool?: string;
+  path?: string;
+  id?: string;
+  detail?: StepDetail;
+  output?: StepOutput;
 };
+
+/** A conversation keeps the previews of only its newest steps (code.rs DETAILED_STEPS). */
+const DETAILED_STEPS = 60;
+
+/** A step as the conversation shows it: its label, and its preview when it has one. */
+export function stepLine(tool: string, input: Record<string, unknown>, id?: string, detail?: StepDetail, output?: StepOutput): Line {
+  const line: Line = { role: "step", text: stepLabel(tool, input) };
+  if (!detail) return line;
+  const path = typeof input.file_path === "string" ? input.file_path : undefined;
+  return { ...line, tool, path, id, detail, output };
+}
+
+/** Only the newest DETAILED_STEPS steps keep a preview: a long run stays light. */
+function trimPreviews(lines: Line[]) {
+  let kept = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i];
+    if (l.role !== "step" || !l.detail) continue;
+    if (++kept > DETAILED_STEPS) {
+      delete l.detail;
+      delete l.output;
+    }
+  }
+}
 
 /** Typed while a run that can't take it was at work: the next turn, sent when that run ends. */
 export interface Queued {
@@ -143,8 +173,19 @@ export function applyRunEvent(chat: Chat, e: CodeRunEvent) {
       else chat.lines.push({ role: "assistant", text: e.text });
       break;
     case "tool":
-      chat.lines.push({ role: "step", text: stepLabel(e.tool ?? "Tool", e.input ?? {}) });
+      chat.lines.push(stepLine(e.tool ?? "Tool", e.input ?? {}, e.id, e.detail));
+      if (e.detail) trimPreviews(chat.lines);
       break;
+    case "output": {
+      // What a command printed: on the step that ran it.
+      for (let i = chat.lines.length - 1; e.id && e.output && i >= 0; i--) {
+        const step = chat.lines[i];
+        if (step.role !== "step" || step.id !== e.id) continue;
+        if (step.detail?.command != null) step.output = e.output;
+        break;
+      }
+      break;
+    }
     case "result": {
       chat.failed = e.error === true;
       // A compaction that never said how it ended (cancelled) is over with the turn.
@@ -196,7 +237,7 @@ export function userLine(text: string, files: string[]): Line {
 
 /** A line of a conversation read back from its file, drawn as a live run draws it. */
 export function lineOf(m: CodeMessage): Line {
-  if (m.role === "step") return { role: "step", text: stepLabel(m.tool ?? "Tool", m.input ?? {}) };
+  if (m.role === "step") return stepLine(m.tool ?? "Tool", m.input ?? {}, m.id, m.detail, m.output);
   if (m.role === "compacted") return compactedLine(m.tokens);
   if (m.role === "user") {
     const sent = splitAttachments(m.text);

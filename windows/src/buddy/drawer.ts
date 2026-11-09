@@ -14,8 +14,11 @@ import { t } from "../i18n/i18n";
 import { providerDef } from "../core/providers";
 import type { PaneInfo } from "../core/bridge";
 
-/** `ai:<provider>`: a chat with that other model (core/providers.ts ProviderId). `pane:<id>`: a plugin's pane. */
-export type DrawerTab = "btw" | "terminal" | `ai:${string}` | `pane:${string}`;
+/**
+ * `ai:<provider>`: a chat with that other model (core/providers.ts ProviderId). `pane:<id>`: a plugin's pane.
+ * `changes`: the conversation's edits and commands, whole (a step's ⤢, buddy.ts changesView).
+ */
+export type DrawerTab = "btw" | "terminal" | "changes" | `ai:${string}` | `pane:${string}`;
 
 export interface DrawerHost {
   /** The terminal's own element, kept in its tab. */
@@ -38,6 +41,8 @@ export interface DrawerHost {
   paneView(id: string): HTMLElement;
   /** Its tab's ×: the plugin is asked to close it (it may keep it open). */
   closePane(id: string): void;
+  /** What the Changes tab shows: the conversation's edits and commands. */
+  changesView(): HTMLElement;
 }
 
 /** The provider of an other model's tab, or null for btw and the terminal. */
@@ -64,7 +69,7 @@ function tabName(tab: DrawerTab, panes: PaneInfo[]): string {
   if (pane != null) return panes.find((p) => p.id === pane)?.title || pane;
   const provider = aiProvider(tab);
   if (provider) return t(providerDef(provider)?.name ?? provider);
-  return tab === "btw" ? "btw" : "Terminal";
+  return tab === "btw" ? "btw" : tab === "changes" ? t("Changes") : "Terminal";
 }
 
 function tabColor(tab: DrawerTab, panes: PaneInfo[]): string {
@@ -72,7 +77,7 @@ function tabColor(tab: DrawerTab, panes: PaneInfo[]): string {
   if (pane != null) return pluginColor(panes.find((p) => p.id === pane)?.plugin ?? pane);
   const provider = aiProvider(tab);
   if (provider) return providerDef(provider)?.color ?? "var(--green)";
-  return tab === "btw" ? "var(--mikan)" : "var(--dim)";
+  return tab === "btw" ? "var(--mikan)" : tab === "changes" ? "var(--green)" : "var(--dim)";
 }
 
 export class Drawer {
@@ -89,10 +94,11 @@ export class Drawer {
   private btwBox = h("div", { class: "b-drawer-btw" });
   private aiBox = h("div", { class: "b-drawer-btw" });
   private paneBox = h("div", { class: "b-drawer-btw" });
+  private changesBox = h("div", { class: "b-drawer-btw" });
 
   constructor(private main: HTMLElement, private host: DrawerHost) {
     this.bar.addEventListener("click", () => this.show(this.active ?? this.tabs[0] ?? "btw"));
-    const body = h("div", { class: "b-drawer-body" }, host.terminal, this.btwBox, this.aiBox, this.paneBox);
+    const body = h("div", { class: "b-drawer-body" }, host.terminal, this.btwBox, this.aiBox, this.paneBox, this.changesBox);
     this.el.append(this.grip(), this.head, body);
     this.render();
   }
@@ -143,7 +149,7 @@ export class Drawer {
 
   /** The tabs the + menu offers: btw, the terminal, and each other model set up now, less those open. */
   missing(): DrawerTab[] {
-    const all: DrawerTab[] = ["btw", "terminal", ...this.host.aiReady().map((p): DrawerTab => `ai:${p}`)];
+    const all: DrawerTab[] = ["btw", "terminal", "changes", ...this.host.aiReady().map((p): DrawerTab => `ai:${p}`)];
     return all.filter((tab) => !this.tabs.includes(tab));
   }
 
@@ -224,12 +230,14 @@ export class Drawer {
     this.btwBox.hidden = this.active !== "btw";
     this.aiBox.hidden = provider == null;
     this.paneBox.hidden = pane == null;
+    this.changesBox.hidden = this.active !== "changes";
     // The same element each time: put back, its text box would lose the keyboard.
     const view = this.active === "btw" ? this.host.btwView()
+      : this.active === "changes" ? this.host.changesView()
       : provider ? this.host.aiView(provider)
       : pane != null ? this.host.paneView(pane)
       : null;
-    const box = this.active === "btw" ? this.btwBox : pane != null ? this.paneBox : this.aiBox;
+    const box = this.active === "btw" ? this.btwBox : this.active === "changes" ? this.changesBox : pane != null ? this.paneBox : this.aiBox;
     if (view && box.firstChild !== view) {
       clear(box);
       box.append(view);

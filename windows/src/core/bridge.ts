@@ -57,6 +57,25 @@ export interface CodeMessage {
   input?: Record<string, unknown>;
   /** A compaction's: how big the conversation was, in tokens. */
   tokens?: number;
+  /** A step's tool call id, what it previews, and what it printed (code.rs Message). */
+  id?: string;
+  detail?: StepDetail;
+  output?: StepOutput;
+}
+
+/** What a step previews (code.rs detail): an edit's old and new text, a written file, a command. */
+export interface StepDetail {
+  edits?: { old: string; new: string }[];
+  content?: string;
+  command?: string;
+  /** Past code.rs DETAIL_BYTES: nothing to preview. */
+  tooLarge?: boolean;
+}
+
+/** What a step printed (code.rs output_of): the end of it, and whether the tool failed. */
+export interface StepOutput {
+  text: string;
+  error: boolean;
 }
 
 /** An entry of the `/` menu as Claude Code lists it (code.rs SlashCommand): built in, a skill, a plugin's. */
@@ -178,11 +197,15 @@ export interface CodeRunEvent {
   run: number;
   kind:
     | "init" | "text" | "tool" | "result" | "exit" | "compacting" | "compacted" | "compact_failed" | "compact_skipped" | "title"
-    | "panes" | "ui_invalidate" | "ui_toast" | "commands_changed";
+    | "panes" | "ui_invalidate" | "ui_toast" | "commands_changed" | "output";
   session?: string | null;
   text?: string;
   tool?: string;
   input?: Record<string, unknown>;
+  /** On "tool": its call id and what it previews; on "output": the id it answers, and what it printed. */
+  id?: string;
+  detail?: StepDetail;
+  output?: StepOutput;
   error?: boolean;
   /** On a result: background tasks still running, which keep the run alive between turns. */
   background?: number;
