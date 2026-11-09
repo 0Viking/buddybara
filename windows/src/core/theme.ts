@@ -290,6 +290,32 @@ export function applyTextSize(percent: number) {
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
+/** One step of TEXT_SIZES from `percent`: up (`dir` 1) or down (-1), staying within the list. */
+export function stepTextSize(percent: number, dir: 1 | -1): number {
+  const i = TEXT_SIZES.indexOf(textSize(percent) as (typeof TEXT_SIZES)[number]);
+  return TEXT_SIZES[Math.max(0, Math.min(TEXT_SIZES.length - 1, i + dir))];
+}
+
+/** Ctrl+wheel steps of a touchpad pinch come many at once: one step at most this often. */
+const WHEEL_STEP_MS = 120;
+
+/**
+ * Ctrl+wheel on the page: the text a step bigger (up) or smaller (down), as
+ * Settings → Customization's sizes go, instead of WebView2 zooming the page.
+ * `now`: the size it is; `pick`: shows and saves a new one.
+ */
+export function wheelTextSize(now: () => number, pick: (percent: number) => void) {
+  let last = 0;
+  window.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    if (!e.deltaY || e.timeStamp - last < WHEEL_STEP_MS) return;
+    last = e.timeStamp;
+    const next = stepTextSize(now(), e.deltaY < 0 ? 1 : -1);
+    if (next !== textSize(now())) pick(next);
+  }, { passive: false });
+}
+
 /** The page's text size now, as a factor (1 = the usual), for xterm.js. */
 export function textScale(): number {
   return Number(getComputedStyle(document.documentElement).getPropertyValue("--text")) || 1;

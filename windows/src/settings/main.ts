@@ -16,7 +16,7 @@ import { directoryPage } from "./directory";
 import { addonsDragging, addonsDropped } from "./addons";
 import { customizePage } from "./customize";
 import { hasPlanLimits, usageCard, type UsageTarget } from "./usage";
-import { applyTextSize, applyTheme } from "../core/theme";
+import { applyTextSize, applyTheme, wheelTextSize } from "../core/theme";
 import { loadSkin } from "../buddybara/skin";
 import {
   LANGUAGES, N_, isRtl, onLanguageChange, resolveLanguage, setLanguage, systemLanguages, t,
@@ -508,6 +508,13 @@ async function main() {
   setLanguage(resolveLanguage(settings.language, systemLanguages()));
   applyTheme(settings.theme, settings.themeCustom);
   applyTextSize(settings.textSize);
+  // Ctrl+wheel: the text size, saved; Customization's row shows the new one.
+  wheelTextSize(() => settings.textSize, (percent) => {
+    settings.textSize = percent;
+    applyTextSize(percent);
+    void save();
+    if (page === "customize") void rerender();
+  });
   applyDirection();
   // The corner Buddybara wears the desktop one's picture too.
   const wearSkin = async () => {
@@ -526,10 +533,13 @@ async function main() {
   void onEvent<Settings>("settings-changed", (s) => {
     // In place: the page on screen holds this very object, and a copy would
     // leave it changing a stale one (its next save would undo this).
+    const sizeWas = settings.textSize;
     Object.assign(settings, s);
     applyLanguage();
     applyTheme(settings.theme, settings.themeCustom);
     applyTextSize(settings.textSize);
+    // Changed from the panel (Ctrl+wheel): Customization's row says so.
+    if (settings.textSize !== sizeWas && page === "customize") void rerender();
   });
   // Opened for one page (the panel's first-run screen: Claude Code).
   void onEvent<string>("settings-page", (p) => {

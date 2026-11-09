@@ -7,7 +7,7 @@ import { State, type Settings } from "./core/state";
 import { refreshClaudePlan, registerHookHandlers } from "./island/hooks";
 import { onLanguageChange, resolveLanguage, setLanguage, systemLanguages } from "./i18n/i18n";
 import { Buddy } from "./buddy/buddy";
-import { applyTextSize, applyTheme } from "./core/theme";
+import { applyTextSize, applyTheme, wheelTextSize } from "./core/theme";
 
 /** Shows the language Settings asks for ("" = the system's, when Buddybara has it). */
 function applyLanguage() {
@@ -27,6 +27,13 @@ async function loadSettings() {
   applyLanguage();
   applyTheme(State.settings.theme, State.settings.themeCustom);
   applyTextSize(State.settings.textSize);
+  // Ctrl+wheel: the text size, saved (Settings, open or not, follows on settings-changed).
+  wheelTextSize(() => State.settings.textSize, (percent) => {
+    State.settings.textSize = percent;
+    applyTextSize(percent);
+    void Bridge.saveSettings(State.settings);
+    State.notify();
+  });
   // Rust shows the tray and its errors in the same language as the webview.
   void Bridge.setSystemLanguages(systemLanguages());
   return boot;
