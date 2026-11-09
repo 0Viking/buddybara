@@ -45,6 +45,8 @@ const MAX_PROMPT: usize = 100_000;
 const NOT_TYPED: &[&str] = &[
     "<command-", "<local-command-", "<system-reminder>", "<bash-", "<user-prompt-submit-hook>",
     "<ide_", "[Request interrupted", "Caveat: ",
+    // A background task Claude started has ended: Claude Code tells Claude, as a user turn.
+    "<task-notification>",
 ];
 /// The permission modes and effort levels a run may ask for (`claude --help`).
 const MODES: &[&str] = &["default", "acceptEdits", "plan", "auto"];
@@ -2023,6 +2025,9 @@ mod tests {
             r#"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"npm test"}}]}}"#,
             r#"{"type":"queue-operation","operation":"enqueue","content":"and the lint"}"#,
             r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"and the lint","commandMode":"prompt"}}"#,
+            // A background task ending is Claude Code's word to Claude, not the user's: left out.
+            r#"{"type":"attachment","attachment":{"type":"queued_command","prompt":"<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"}}"#,
+            r#"{"type":"user","message":{"content":"<task-notification>\n<task-id>b2</task-id>\n</task-notification>"}}"#,
             r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Both pass."}]}}"#,
         ]
         .join("\n");
