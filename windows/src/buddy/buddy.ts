@@ -933,6 +933,10 @@ export class Buddy {
     if (document.activeElement !== this.newName && !this.newName.value.trim()) this.cancelNewProject();
     if (this.project?.path !== p.path) this.chat = null;
     this.project = p;
+    // Files dropped or a command from Settings, waiting for a project: they go
+    // to a new conversation of it, where the text box is.
+    const waiting = this.attachments.length > 0 || this.copying.length > 0 || /^\/\S+/.test(this.input.value.trim());
+    if (!this.chat && waiting) this.chat = makeChat(p, null, t("New conversation"));
     this.sessions = null;
     this.notice = "";
     this.render();
@@ -1458,6 +1462,8 @@ export class Buddy {
     if (!e.paths?.length) return;
     // Closed, it can only have been dropped on Buddybara: the panel opens to take it.
     if (!this.shown) this.show(false);
+    // On the project's list: they go to a new conversation, where the text box is.
+    if (!this.chat && this.project) this.newChat();
     this.attach(e.paths);
   }
 
@@ -2583,7 +2589,8 @@ export class Buddy {
   }
 
   private renderComposer() {
-    this.composer.style.display = this.project ? "" : "none";
+    // Only inside a conversation (a new one too): the project's list has none.
+    this.composer.style.display = this.chat ? "" : "none";
     this.input.placeholder = this.chat?.id || this.chat?.lines.length ? t("Continue…") : t("Ask me anything…");
     const stop = this.stopShown();
     // Its icon redrawn only when it changes: Stop pressed while Claude streams must land.
@@ -2738,8 +2745,10 @@ export class Buddy {
     if (this.minimized) this.summon();
     this.leaveTerminal();
     this.services = false;
-    // Another model can't run Claude Code's commands: back to the project's list.
+    // Another model can't run Claude Code's commands: a new conversation of the
+    // project instead (with no project yet, it waits for one: pickProject).
     if (this.chat?.other) this.chat = null;
+    if (!this.chat && this.project) this.chat = makeChat(this.project, null, t("New conversation"));
     this.input.value = withCommand(this.input.value.trim(), name);
     this.show(false);
     this.fitInput();
