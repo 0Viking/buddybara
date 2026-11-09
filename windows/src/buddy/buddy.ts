@@ -990,6 +990,9 @@ export class Buddy {
       this.show(true);
       return;
     }
+    // Open on something else (another conversation, a list): it stays there,
+    // and the finished one has its dot (notify). Only a closed panel opens on it.
+    if (this.shown) return;
     // A message being written (in a conversation, or a first one on the list):
     // the panel comes up, but stays where it is, so it can't land in this one.
     if (this.drafting()) {
