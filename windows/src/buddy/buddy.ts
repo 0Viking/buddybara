@@ -68,9 +68,9 @@ const EFFORTS = [
 /** The models of the picker, as VS Code lists them (code.rs passes the id as
  * `--model`). Ultracode needs a model that can do extra high effort: Haiku can't. */
 const MODELS = [
-  { id: "claude-opus-5-5", name: "Opus 5.5", about: N_("Best for everyday, complex tasks"), ultracode: true },
-  { id: "claude-fable-5-1", name: "Fable 5.1", about: N_("Most capable for your hardest and longest-running tasks"), ultracode: true },
-  { id: "claude-sonnet-5-5", name: "Sonnet 5.5", about: N_("Efficient for routine tasks"), ultracode: true },
+  { id: "claude-opus-5-6", name: "Opus 5.6", about: N_("Best for everyday, complex tasks"), ultracode: true },
+  { id: "claude-fable-5-2", name: "Fable 5.2", about: N_("Most capable for your hardest and longest-running tasks"), ultracode: true },
+  { id: "claude-sonnet-5-6", name: "Sonnet 5.6", about: N_("Efficient for routine tasks"), ultracode: true },
   { id: "claude-haiku-4-5", name: "Haiku 4.5", about: N_("Fastest for quick answers"), ultracode: false },
 ];
 

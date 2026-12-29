@@ -74,8 +74,8 @@ pub(crate) fn key_env() -> Vec<(&'static str, String)> {
 }
 /// The models of the picker, by their full names: an alias means whatever the
 /// installed CLI's table says (2.1.209's `opus` was Opus 4.8). The newest ones
-/// need a recent CLI: the API refuses Opus 5.5 to anything before 2.1.280.
-const MODELS: &[&str] = &["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-4-5"];
+/// need a recent CLI: Fable 5.2 came with 2.1.321, Opus and Sonnet 5.6 with 2.1.354.
+const MODELS: &[&str] = &["claude-opus-5-6", "claude-fable-5-2", "claude-sonnet-5-6", "claude-haiku-4-5"];
 
 // ── Where things are ──────────────────────────────────────────────────────────
 
@@ -1830,10 +1830,10 @@ mod tests {
 
     #[test]
     fn a_run_only_ever_asks_for_a_mode_of_the_picker() {
-        let args = arguments(Some("644458cf-87fd-4800-881d-c7ccf962fd84"), &Options { mode: Some("plan".into()), effort: Some("max".into()), model: Some("claude-fable-5-1".into()), ultracode: false, btw: false }, None).unwrap();
+        let args = arguments(Some("644458cf-87fd-4800-881d-c7ccf962fd84"), &Options { mode: Some("plan".into()), effort: Some("max".into()), model: Some("claude-fable-5-2".into()), ultracode: false, btw: false }, None).unwrap();
         assert_eq!(
             args.join(" "),
-            "-p --input-format stream-json --output-format stream-json --verbose --permission-mode plan --effort max --model claude-fable-5-1 --resume 644458cf-87fd-4800-881d-c7ccf962fd84"
+            "-p --input-format stream-json --output-format stream-json --verbose --permission-mode plan --effort max --model claude-fable-5-2 --resume 644458cf-87fd-4800-881d-c7ccf962fd84"
         );
         // A side question forks the session and saves nothing.
         let btw = Options { mode: Some("plan".into()), btw: true, ..Default::default() };
